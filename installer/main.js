@@ -229,6 +229,38 @@ app.whenReady().then(() => {
   }
 });
 
+// Discord updates install a new copy of Discord beside this one, without the hook, and
+// start it next time (see host-hook.js). Hook it while this one runs, and as this one
+// quits: registered now, this runs before Discord's own quit handler starts the update.
+const HOST_CHECK_MS = 10 * 60_000;
+const hostErrors = new Set();
+
+function carryHookForward() {
+  try {
+    const { carryHookForward: carry } = require(path.join(HOME, "host-hook.js"));
+    const originalFs = require("original-fs"); // Electron's fs treats .asar archives as folders.
+    const entry = originalFs.readFileSync(path.join(HOME, "app-index.js"));
+    for (const result of carry({ fs: originalFs, resourcesPath: process.resourcesPath, entry })) {
+      if (result.hooked) log(`hooked Discord ${result.version}, installed by an update`);
+      else if (!hostErrors.has(result.version)) {
+        hostErrors.add(result.version);
+        log(`couldn't hook Discord ${result.version}: ${result.error}`);
+      }
+    }
+  } catch (error) {
+    if (!hostErrors.has("")) log(`update check failed: ${error.message}`);
+    hostErrors.add("");
+  }
+}
+
+if (CONFIG) {
+  app.on("will-quit", carryHookForward);
+  app.whenReady().then(() => {
+    carryHookForward();
+    setInterval(carryHookForward, HOST_CHECK_MS).unref();
+  });
+}
+
 // The plugin's own log and a periodic status report go to files next to this one,
 // so problems can be read without asking anyone to copy anything.
 const PLUGIN_LOG = path.join(HOME, "plugin.log");

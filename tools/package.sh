@@ -6,8 +6,8 @@ set -eu
 platform=${1:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 case "$platform" in
-  linux|macos) files="install.sh update.sh main.js plugin.js app-index.js audio-source.js linux-audio.js" ;;
-  windows) files="install.ps1 main.js plugin.js app-index.js audio-source.js" ;;
+  linux|macos) files="install.sh update.sh main.js plugin.js app-index.js audio-source.js linux-audio.js host-hook.js" ;;
+  windows) files="install.ps1 main.js plugin.js app-index.js audio-source.js host-hook.js" ;;
   *) echo "usage: $0 linux|macos|windows" >&2; exit 2 ;;
 esac
 # A relative require: on Windows, node can't read Git Bash's /c/... paths.
@@ -38,8 +38,8 @@ BYO Stream $version for Windows
    If Windows asks whether to run it, choose Run (or More info, then Run anyway).
 3. Type the server address and access key you were given, and press Enter.
 
-Discord restarts by itself. Run Install.cmd again after a Discord update, and to update
-BYO Stream. Uninstall.cmd removes it.
+Discord restarts by itself, and Discord updates keep BYO Stream. Run Install.cmd again
+to update BYO Stream, or if streaming is ever locked again. Uninstall.cmd removes it.
 
 Help: https://github.com/ADCDS/discord-byo-stream
 TXT
@@ -57,10 +57,10 @@ BYO Stream $version for macOS
 3. If it says macOS blocked changes to Discord.app: in System Settings > Privacy &
    Security > App Management, turn on Terminal, then double-click Install.command again.
 
-Discord restarts by itself. A background helper restores BYO Stream after Discord
-updates and checks daily for new BYO Stream versions, while Discord is closed.
-If an update removes streaming, quit Discord, wait a minute, then open it again.
-If macOS blocks the helper, run Install.command again from Terminal.
+Discord restarts by itself, and Discord updates keep BYO Stream. A background helper
+also restores it if an update got past it, and checks daily for new BYO Stream
+versions, while Discord is closed. If streaming is ever locked again, run
+Install.command again.
 Uninstall.command removes BYO Stream and its background helper.
 
 Help: https://github.com/ADCDS/discord-byo-stream
@@ -75,8 +75,9 @@ Close Discord, then in a terminal in this folder:
 It asks for the server address and access key you were given. To remove it:
   sh install.sh --uninstall
 
-Run it again after a Discord update, and to update BYO Stream. Needs the official
-Discord (.deb or .tar.gz from discord.com); Flatpak and Snap Discord can't be hooked.
+Discord updates keep BYO Stream. Run it again to update BYO Stream, or if streaming
+is ever locked again. Needs the official Discord (.deb or .tar.gz from discord.com);
+Flatpak and Snap Discord can't be hooked.
 
 Help: https://github.com/ADCDS/discord-byo-stream
 TXT

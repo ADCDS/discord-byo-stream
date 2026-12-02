@@ -36,8 +36,11 @@ Check "rejects a server it can't reach" { $o -match "couldn't reach" }
 Check 'failures changed nothing' { Unchanged }
 $o = Run @('-Server', 'streams.example.com/', 'KEY_abc-123')
 Check 'install reports success' { $o -match 'BYO Stream installed for https://streams.example.com' }
+$older = "$env:LOCALAPPDATA\Discord\app-1.0.9199\resources"
 Check 'newest version hooked' { Test-Path "$res\app\index.js" }
-Check 'older version untouched' { (Get-Content "$env:LOCALAPPDATA\Discord\app-1.0.9199\resources\app.asar") -eq 'OLD VERSION' }
+# Whichever version Discord's updater starts must have the hook.
+Check 'older version hooked too' { (Test-Path "$older\app\index.js") -and (Get-Content "$older\byo-stream.app.asar") -eq 'OLD VERSION' }
+Check 'update hook installed' { Test-Path "$data\host-hook.js" }
 Check 'original preserved' { (Get-Content "$res\byo-stream.app.asar") -eq 'REAL ASAR v1' }
 Check 'live app.asar moved aside' { -not (Test-Path "$res\app.asar") }
 Check 'hook package.json' { (Get-Content "$res\app\package.json") -eq '{"main":"./index.js"}' }
@@ -57,6 +60,7 @@ $o = Run @('-Uninstall')
 Check 'uninstall reports' { $o -match 'BYO Stream removed' }
 Check 'uninstall restores the app' { (Get-Content "$res\app.asar") -eq 'REAL ASAR v2' }
 Check 'uninstall removes hook and preserved copy' { -not (Test-Path "$res\app") -and -not (Test-Path "$res\byo-stream.app.asar") }
+Check 'uninstall restores every version' { (Get-Content "$older\app.asar") -eq 'OLD VERSION' -and -not (Test-Path "$older\app") }
 Check 'uninstall removes data and key' { -not (Test-Path $data) }
 $o = Run @('-Uninstall')
 Check 'uninstalling twice is harmless' { (Get-Content "$res\app.asar") -eq 'REAL ASAR v2' }

@@ -1,6 +1,6 @@
-# BYO Stream __BYO_VERSION__ installer for Windows. Run it again to update, or after a
-# Discord update removes the hook. Works in Windows PowerShell 5.1 and PowerShell 7, and
-# asks for anything not given:
+# BYO Stream __BYO_VERSION__ installer for Windows. Run it again to update. Discord
+# updates keep the hook (see host-hook.js). Works in Windows PowerShell 5.1 and
+# PowerShell 7, and asks for anything not given:
 #   irm __BYO_PAYLOAD_URL__/install.ps1 | iex
 #   & ([scriptblock]::Create((irm __BYO_PAYLOAD_URL__/install.ps1))) -Server https://example.com <access-key>
 #   & ([scriptblock]::Create((irm __BYO_PAYLOAD_URL__/install.ps1))) -Uninstall
@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $PayloadUrl = '__BYO_PAYLOAD_URL__'
 $DefaultServer = '__BYO_DEFAULT_SERVER__'
-$PayloadFiles = 'main.js', 'plugin.js', 'app-index.js', 'audio-source.js'
+$PayloadFiles = 'main.js', 'plugin.js', 'app-index.js', 'audio-source.js', 'host-hook.js'
 $DataDir = Join-Path $env:APPDATA 'discord-byo-stream'
 $Channels = @(
   @{ Folder = 'Discord'; Exe = 'Discord' },
@@ -27,8 +27,13 @@ $Channels = @(
 $script:Closed = @()
 function Start-ClosedDiscord {
   foreach ($channel in $script:Closed) {
-    $update = Join-Path $env:LOCALAPPDATA "$($channel.Folder)\Update.exe"
-    if (Test-Path $update) { Start-Process $update -ArgumentList '--processStart', "$($channel.Exe).exe" }
+    # Discord's own launcher in its folder starts the newest version; older installs
+    # only have Update.exe.
+    $root = Join-Path $env:LOCALAPPDATA $channel.Folder
+    $launcher = Join-Path $root "$($channel.Exe).exe"
+    $update = Join-Path $root 'Update.exe'
+    if (Test-Path $launcher) { Start-Process $launcher }
+    elseif (Test-Path $update) { Start-Process $update -ArgumentList '--processStart', "$($channel.Exe).exe" }
   }
   $script:Closed = @()
 }
@@ -39,19 +44,20 @@ function Fail([string]$Message) {
   throw "BYO Stream: $Message"
 }
 
+# Every copy of Discord: its updater installs each version in its own app-<version>
+# folder and starts the newest. All are hooked, so whichever starts has BYO Stream.
 function Find-Installs {
   foreach ($channel in $Channels) {
     $root = Join-Path $env:LOCALAPPDATA $channel.Folder
     if (-not (Test-Path $root)) { continue }
-    # Only the newest version runs; Discord's updater manages the rest.
-    $latest = Get-ChildItem $root -Directory -Filter 'app-*' -ErrorAction SilentlyContinue |
+    $versions = Get-ChildItem $root -Directory -Filter 'app-*' -ErrorAction SilentlyContinue |
       Where-Object { $_.Name -match '^app-(\d+(\.\d+)+)$' } |
-      Sort-Object { [version]($_.Name.Substring(4)) } |
-      Select-Object -Last 1
-    if (-not $latest) { continue }
-    $resources = Join-Path $latest.FullName 'resources'
-    if ((Test-Path (Join-Path $resources 'app.asar')) -or (Test-Path (Join-Path $resources 'byo-stream.app.asar'))) {
-      [pscustomobject]@{ Channel = $channel; Resources = $resources }
+      Sort-Object { [version]($_.Name.Substring(4)) }
+    foreach ($version in $versions) {
+      $resources = Join-Path $version.FullName 'resources'
+      if ((Test-Path (Join-Path $resources 'app.asar')) -or (Test-Path (Join-Path $resources 'byo-stream.app.asar'))) {
+        [pscustomobject]@{ Channel = $channel; Resources = $resources }
+      }
     }
   }
 }

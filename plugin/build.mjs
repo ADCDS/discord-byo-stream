@@ -62,7 +62,7 @@ await build({
     __VERSION__: JSON.stringify(version),
   },
 });
-for (const file of ["main.js", "app-index.js", "audio-source.js", "linux-audio.js", "install.sh", "install.ps1", "update.sh"]) {
+for (const file of ["main.js", "app-index.js", "audio-source.js", "linux-audio.js", "host-hook.js", "install.sh", "install.ps1", "update.sh"]) {
   const text = readFileSync(join(installer, file), "utf8")
     .replaceAll("__BYO_DEFAULT_SERVER__", defaultServer)
     .replaceAll("__BYO_PAYLOAD_URL__", payloadUrl)

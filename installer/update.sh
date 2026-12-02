@@ -6,7 +6,7 @@ umask 077
 DATA_DIR="$HOME/Library/Application Support/discord-byo-stream"
 UPDATE_API='__BYO_UPDATE_API__'
 RELEASE_ROOT='__BYO_RELEASE_ROOT__'
-PAYLOAD='main.js plugin.js app-index.js audio-source.js linux-audio.js install.sh update.sh'
+PAYLOAD='main.js plugin.js app-index.js audio-source.js linux-audio.js host-hook.js install.sh update.sh'
 [ "$(uname -s)" = Darwin ] || exit 0
 [ -f "$DATA_DIR/config.json" ] && [ -f "$DATA_DIR/install.sh" ] || exit 0
 # Leave running Discord sessions alone. The installer checks again before writing.
@@ -35,16 +35,19 @@ if [ -f "$DATA_DIR/updater.log" ] && [ "$(wc -c < "$DATA_DIR/updater.log")" -gt 
   rm -f "$DATA_DIR/updater.log.new"
 fi
 
-NONINTERACTIVE=1 sh "$DATA_DIR/install.sh" --repair || { log 'Repair failed; run the installer from Terminal (macOS App Management may require it).'; exit 1; }
+# A failed repair still checks for a release: a newer BYO Stream may know how to
+# hook a Discord this one can't, as when Discord moved itself into Application Support.
+repair=0
+NONINTERACTIVE=1 sh "$DATA_DIR/install.sh" --repair || { repair=1; log 'Repair failed; run the installer from Terminal (macOS App Management may require it).'; }
 # Custom server builds retain their distribution source and only repair locally.
-[ -n "$UPDATE_API" ] || exit 0
+[ -n "$UPDATE_API" ] || exit "$repair"
 today=$(date -u '+%Y-%m-%d')
-[ "$(cat "$DATA_DIR/update-checked" 2>/dev/null || true)" != "$today" ] || exit 0
+[ "$(cat "$DATA_DIR/update-checked" 2>/dev/null || true)" != "$today" ] || exit "$repair"
 # Bound even failed requests to once daily, including GitHub rate limits/offline use.
 printf '%s\n' "$today" > "$DATA_DIR/update-checked"
 stage=$(mktemp -d "$DATA_DIR/.update.XXXXXX")
 download() { curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 "$1" -o "$2"; }
-download "$UPDATE_API" "$stage/releases.json" || { log 'Update check unavailable; keeping installed version.'; exit 0; }
+download "$UPDATE_API" "$stage/releases.json" || { log 'Update check unavailable; keeping installed version.'; exit "$repair"; }
 
 # JXA ships with macOS. Parse actual JSON and exclude drafts, prereleases, other
 # platforms and malformed tags. Numeric sorting handles 0.1.10 versus 0.1.9.
@@ -59,8 +62,8 @@ function run(argv) {
   tags.sort(compare);
   const latest = tags[tags.length - 1];
   return latest && compare(latest, "macos-v" + argv[1]) > 0 ? latest : "";
-}' "$stage/releases.json" "$(cat "$DATA_DIR/version")") || { log 'Invalid release response; keeping installed version.'; exit 0; }
-case "$tag" in macos-v[0-9]*.[0-9]*.[0-9]*) ;; *) exit 0 ;; esac
+}' "$stage/releases.json" "$(cat "$DATA_DIR/version")") || { log 'Invalid release response; keeping installed version.'; exit "$repair"; }
+case "$tag" in macos-v[0-9]*.[0-9]*.[0-9]*) ;; *) exit "$repair" ;; esac
 printf '%s' "$tag" | grep -Eq '^macos-v[0-9]+\.[0-9]+\.[0-9]+$' || exit 1
 url="$RELEASE_ROOT/$tag"
 download "$url/SHA256SUMS.txt" "$stage/SHA256SUMS.txt" || exit 1

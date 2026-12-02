@@ -24,9 +24,9 @@ check() { # name, then a command that must succeed
 }
 
 mkdir -p "$work/bin"
-cat > "$work/bin/uname" <<'EOF'
+cat > "$work/bin/uname" <<EOF
 #!/bin/sh
-echo Darwin
+cat "$work/os" 2>/dev/null || echo Darwin
 EOF
 # The server check answers like the token server: 401 for KEY_bad, no connection to
 # down.example.com. Downloads come from the built folder.
@@ -80,7 +80,7 @@ exit 0
 EOF
 cat > "$work/bin/open" <<EOF
 #!/bin/sh
-: > "$work/reopened"
+printf '%s\n' "\$1" >> "$work/reopened"
 EOF
 chmod +x "$work/bin/"*
 
@@ -289,5 +289,63 @@ rm -rf "$home/Applications/Discord.app"
 check "uninstall works after Discord is removed" run --uninstall
 check "uninstall without Discord removes helper" test ! -e "$agent"
 check "uninstall without Discord removes key" test ! -e "$data"
+
+# Discord's launcher (since late 2026): Discord.app in Applications only starts Discord,
+# which lives in Application Support, one copy per version. Layout from Discord's
+# macOS 0.0.425 update package.
+launcher="$home/Applications/Discord.app"
+mkdir -p "$launcher/Contents/Resources" "$launcher/Contents/MacOS"
+printf 'channel = "stable"\n' > "$launcher/Contents/Resources/launcher.conf"
+hosts="$home/Library/Application Support/discord"
+host_old="$hosts/app-0.0.424/Discord.app/Contents/Resources"
+host_new="$hosts/app-0.0.425/Discord.app/Contents/Resources"
+mkdir -p "$host_old" "$host_new"
+printf 'HOST 424' > "$host_old/app.asar"
+printf 'HOST 425' > "$host_new/app.asar"
+: > "$work/running"; rm -f "$work/reopened"
+run --server "$SERVER" KEY_launcher >/dev/null
+check "launcher: Discord in Application Support is hooked" grep -q 'HOST 425' "$host_new/byo-stream.app.asar"
+check "launcher: every copy is hooked" grep -q 'HOST 424' "$host_old/byo-stream.app.asar"
+check "launcher: hook entry written" grep -q 'byo-stream.app.asar' "$host_new/app/index.js"
+check "launcher: the launcher itself is untouched" test ! -e "$launcher/Contents/Resources/app"
+check "launcher: closes Discord" test ! -e "$work/running"
+check "launcher: reopens Discord through its launcher" grep -qxF "$launcher" "$work/reopened"
+check "payload includes the update hook" test -s "$data/host-hook.js"
+host_next="$hosts/app-0.0.426/Discord.app/Contents/Resources"
+mkdir -p "$host_next"
+printf 'HOST 426' > "$host_next/app.asar"
+run --repair >/dev/null
+check "launcher: repair hooks a copy a Discord update added" grep -q 'HOST 426' "$host_next/byo-stream.app.asar"
+# Discord somewhere this version can't find: the helper still looks for a newer release.
+mv "$hosts" "$work/hosts-elsewhere"
+rm -f "$data/update-checked"
+: > "$work/curl.log"
+HOME="$home" PATH="$work/bin:$PATH" NONINTERACTIVE=1 sh "$data/update.sh" >/dev/null 2>&1
+check "helper checks for a release even when repair fails" grep -q 'api.github.com' "$work/curl.log"
+mv "$work/hosts-elsewhere" "$hosts"
+run --uninstall >/dev/null
+check "launcher: uninstall restores every copy" sh -c 'grep -q "HOST 424" "$1/app.asar" && grep -q "HOST 425" "$2/app.asar" && grep -q "HOST 426" "$3/app.asar" && [ ! -e "$2/app" ] && [ ! -e "$2/byo-stream.app.asar" ]' _ "$host_old" "$host_new" "$host_next"
+rm -rf "$launcher" "$hosts"
+
+# Linux: Discord's updater keeps each version in ~/.config/discord/app-<version>, and
+# builds the next one in a hidden folder first.
+printf Linux > "$work/os"
+lin="$home/.config/discord"
+mkdir -p "$lin/app-1.0.171/resources" "$lin/app-1.0.172/resources" "$lin/.app-1.0.173.installing/resources"
+printf 'LINUX 171' > "$lin/app-1.0.171/resources/app.asar"
+printf 'LINUX 172' > "$lin/app-1.0.172/resources/app.asar"
+printf 'PARTIAL' > "$lin/.app-1.0.173.installing/resources/app.asar"
+linux_run() { HOME="$home" XDG_CONFIG_HOME="$home/.config" PATH="$work/bin:$PATH" NONINTERACTIVE=1 sh "$work/install.sh" "$@" < /dev/null; }
+linux_fails() { ! linux_run "$@"; }
+: > "$work/running"
+check "linux: refuses while Discord runs" linux_fails --server "$SERVER" KEY_linux
+rm -f "$work/running"
+linux_run --server "$SERVER" KEY_linux >/dev/null
+check "linux: every version is hooked" sh -c 'grep -q "LINUX 171" "$1/app-1.0.171/resources/byo-stream.app.asar" && grep -q "LINUX 172" "$1/app-1.0.172/resources/byo-stream.app.asar"' _ "$lin"
+check "linux: an update in progress is left alone" grep -q PARTIAL "$lin/.app-1.0.173.installing/resources/app.asar"
+check "linux: payload includes the update hook" test -s "$home/.config/discord-byo-stream/host-hook.js"
+linux_run --uninstall >/dev/null
+check "linux: uninstall restores every version" sh -c 'grep -q "LINUX 171" "$1/app-1.0.171/resources/app.asar" && grep -q "LINUX 172" "$1/app-1.0.172/resources/app.asar" && [ ! -e "$1/app-1.0.172/resources/app" ]' _ "$lin"
+rm -f "$work/os"
 
 [ "$failures" = 0 ] && echo "ALL PASSED" || { echo "$failures FAILED"; exit 1; }

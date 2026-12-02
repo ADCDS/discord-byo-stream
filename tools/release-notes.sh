@@ -27,9 +27,10 @@ Or paste this into Terminal:
 curl -fsSL $url/install.sh | sh
 \`\`\`
 
-Restores BYO Stream after Discord updates while Discord is closed, and checks daily
-for new macOS BYO Stream versions. Quit Discord, wait a minute, then open it again.
-Reinstalling keeps your saved server and key. Add \`-s -- --no-auto-update\` after
+Works with Discord's launcher, which keeps Discord itself in Application Support. A
+background helper restores BYO Stream if a Discord update got past it, while Discord
+is closed, and checks daily for new macOS BYO Stream versions. Reinstalling keeps your
+saved server and key. Add \`-s -- --no-auto-update\` after
 \`sh\` to disable the helper. If macOS blocks background changes, rerun the installer
 from Terminal; helper errors are in \`updater.log\`.
 MD
@@ -46,5 +47,7 @@ MD
 esac
 cat <<MD
 
-Step-by-step guide: [English]($guide) · [Português (Brasil)]($guide_pt). If streaming stays locked after a Discord update, run the installer again. \`SHA256SUMS.txt\` lists the checksums of every file.
+BYO Stream now adds itself to each new version Discord installs, so Discord updates keep it. Had 0.1.3 or older? Discord's late-November updates removed it: install this once.
+
+Step-by-step guide: [English]($guide) · [Português (Brasil)]($guide_pt). If streaming stays locked, run the installer again. \`SHA256SUMS.txt\` lists the checksums of every file.
 MD

@@ -44,6 +44,9 @@ jobs:
       - name: Test the audio source rules
         run: node test/audio-source-test.mjs
 
+      - name: Test keeping the hook through Discord updates
+        run: node test/host-hook-test.mjs
+
       - name: Test the installer (Linux, macOS)
         if: matrix.platform != 'windows'
         run: |

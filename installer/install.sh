@@ -9,7 +9,7 @@ set -eu
 PAYLOAD_URL=__BYO_PAYLOAD_URL__
 DEFAULT_SERVER=__BYO_DEFAULT_SERVER__
 VERSION=__BYO_VERSION__
-PAYLOAD="main.js plugin.js app-index.js audio-source.js linux-audio.js install.sh update.sh"
+PAYLOAD="main.js plugin.js app-index.js audio-source.js linux-audio.js host-hook.js install.sh update.sh"
 
 # Next to an unpacked release, use its files instead of downloading them.
 LOCAL_DIR=
@@ -23,11 +23,22 @@ esac
 
 # macOS: the Discord apps this run closed, one path per line, to reopen at the end.
 CLOSED=
+# Discord's launcher (Discord.app in Applications) starts the newest copy of Discord in
+# Application Support. Reopen through it, as people do, rather than an old copy.
+launcher_of() {
+  case "$1" in
+    "$HOME/Library/Application Support/"*/app-*/*.app)
+      for base in /Applications "$HOME/Applications"; do
+        if [ -d "$base/$(basename "$1")" ]; then printf '%s\n' "$base/$(basename "$1")"; return; fi
+      done ;;
+  esac
+  printf '%s\n' "$1"
+}
 reopen_closed() {
   [ -n "$CLOSED" ] || return 0
   old_ifs=$IFS; IFS='
 '
-  for app in $CLOSED; do open "$app" >/dev/null 2>&1 || true; done
+  for app in $CLOSED; do open "$(launcher_of "$app")" >/dev/null 2>&1 || true; done
   IFS=$old_ifs
   CLOSED=
 }
@@ -122,12 +133,22 @@ check_server() {
   esac
 }
 
-# Prints one resources folder per line, for every Discord channel installed.
+# Prints one resources folder per line: every copy of Discord, for every channel.
+# Discord's updater installs each version in its own app-<version> folder and starts
+# the newest; all of them are hooked, so whichever starts has BYO Stream.
 find_resources() {
   if [ "$OS" = Darwin ]; then
     {
+      # Before Discord's launcher, Discord.app here is Discord itself. With the
+      # launcher, it holds no app.asar and is skipped below.
       for base in /Applications "$HOME/Applications"; do
         for app in "Discord" "Discord PTB" "Discord Canary"; do printf '%s\n' "$base/$app.app"; done
+      done
+      # With the launcher, the app itself is in Application Support, one per version.
+      for channel in discord discordptb discordcanary; do
+        for app in "$HOME/Library/Application Support/$channel"/app-*/*.app; do
+          [ -d "$app" ] && printf '%s\n' "$app"
+        done
       done
       # Copies elsewhere or renamed, if Spotlight knows them.
       mdfind "kMDItemCFBundleIdentifier == 'com.hnc.Discord*'" 2>/dev/null || true
@@ -137,10 +158,10 @@ find_resources() {
     done | awk '!seen[$0]++'
   else
     for channel in discord discordptb discordcanary; do
-      root="${XDG_CONFIG_HOME:-$HOME/.config}/$channel"
-      # Only the newest version runs, and Discord's updater manages the rest.
-      latest=$(ls -d "$root"/app-* 2>/dev/null | sort -V | tail -n 1) || true
-      if [ -n "$latest" ] && [ -d "$latest/resources" ]; then printf '%s\n' "$latest/resources"; fi
+      for version in "${XDG_CONFIG_HOME:-$HOME/.config}/$channel"/app-*; do
+        dir="$version/resources"
+        if [ -e "$dir/app.asar" ] || [ -e "$dir/byo-stream.app.asar" ]; then printf '%s\n' "$dir"; fi
+      done
     done
   fi
 }
